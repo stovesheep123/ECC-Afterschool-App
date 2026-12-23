@@ -356,6 +356,12 @@ window.editReport = async function (id) {
 // ===============================
 // LOAD STUDENT PERFORMANCE PORTAL (STUDENT/PARENT VIEW)
 // ===============================
+
+// ===============================
+// LOAD STUDENT PERFORMANCE PORTAL
+// STUDENT/PARENT VIEW
+// ===============================
+
 let studentReportOffset = 0;
 const STUDENT_REPORT_PAGE_SIZE = 30;
 
@@ -363,6 +369,7 @@ window.loadStudentReports = async function (loadMore = false) {
     const currentUser = JSON.parse(
         localStorage.getItem("currentUser")
     );
+
     const container = document.getElementById("studentReportList");
 
     if (!container) return;
@@ -382,31 +389,45 @@ window.loadStudentReports = async function (loadMore = false) {
     if (button) button.disabled = true;
 
     try {
-        const start = studentReportOffset;
-        const end = start + STUDENT_REPORT_PAGE_SIZE - 1;
-
+        // Get all approved reports for this student
         const { data, error } = await window.supabase
             .from("reports")
             .select(
                 "id, teacher_name, student_name, date, subject, content, homework, understanding, image_url, status, created_at"
             )
             .eq("student_name", currentUser.username.trim())
-            .eq("status", "approved")
-            .order("date", { ascending: false })
-            .order("created_at", { ascending: false })
-            .range(start, end);
+            .eq("status", "approved");
 
         if (error) throw error;
 
-        if (!loadMore) container.innerHTML = "";
+        // Sort all reports by actual date, newest first.
+        const sortedReports = (data || []).sort((a, b) => {
+            const dateA = new Date(a.date).getTime();
+            const dateB = new Date(b.date).getTime();
 
-        if (!data || data.length === 0) {
-            if (!loadMore) {
-                container.textContent = "承認されたレポートはありません。";
+            if (dateA !== dateB) {
+                return dateB - dateA;
             }
+
+            return new Date(b.created_at).getTime()
+                - new Date(a.created_at).getTime();
+        });
+
+        if (!loadMore) {
+            container.innerHTML = "";
+        }
+
+        if (sortedReports.length === 0) {
+            container.textContent = "承認されたレポートはありません。";
             if (button) button.remove();
             return;
         }
+
+        // Get the next 30 reports after sorting.
+        const pageReports = sortedReports.slice(
+            studentReportOffset,
+            studentReportOffset + STUDENT_REPORT_PAGE_SIZE
+        );
 
         const escapeHTML = value =>
             String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -417,9 +438,10 @@ window.loadStudentReports = async function (loadMore = false) {
                 "'": "&#39;"
             })[char]);
 
-        const cards = data.map(report => `
+        const cards = pageReports.map(report => `
             <div class="saved-report-card">
                 <h3>${escapeHTML(report.subject)}</h3>
+
                 <div class="report-details" style="margin-top:10px;">
                     <p><strong>教師:</strong> ${escapeHTML(report.teacher_name)}</p>
                     <p><strong>日付:</strong> ${escapeHTML(report.date)}</p>
@@ -427,6 +449,7 @@ window.loadStudentReports = async function (loadMore = false) {
                     <p><strong>宿題:</strong> ${escapeHTML(report.homework)}</p>
                     <p><strong>理解度:</strong> ${escapeHTML(report.understanding)}/10</p>
                 </div>
+
                 ${report.image_url ? `
                     <img
                         src="${escapeHTML(report.image_url)}"
@@ -442,16 +465,20 @@ window.loadStudentReports = async function (loadMore = false) {
         if (oldButton) oldButton.remove();
 
         container.insertAdjacentHTML("beforeend", cards);
-        studentReportOffset += data.length;
 
-        if (data.length === STUDENT_REPORT_PAGE_SIZE) {
+        studentReportOffset += pageReports.length;
+
+        // Show more button if there are remaining reports.
+        if (studentReportOffset < sortedReports.length) {
             const moreButton = document.createElement("button");
+
             moreButton.id = "loadMoreStudentReports";
             moreButton.textContent = "もっとレポートを読み込む";
             moreButton.style.cssText =
                 "margin:16px 0;padding:12px 18px;cursor:pointer;";
 
             moreButton.onclick = () => window.loadStudentReports(true);
+
             container.appendChild(moreButton);
         }
 
@@ -459,16 +486,18 @@ window.loadStudentReports = async function (loadMore = false) {
         console.error("Student reports loading error:", error);
 
         const message = document.createElement("p");
-        message.textContent = "読み込みに失敗しました。もう一度お試しください。";
+        message.textContent =
+            "読み込みに失敗しました。もう一度お試しください。";
+
         container.appendChild(message);
 
         const retryButton = document.createElement("button");
         retryButton.textContent = "再読み込み";
         retryButton.onclick = () => window.loadStudentReports(false);
+
         container.appendChild(retryButton);
     }
 };
-
 // ===============================
 // APPROVE PENDING ENTRY RECORD
 // ===============================
