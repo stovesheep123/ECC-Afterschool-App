@@ -1,3 +1,4 @@
+
 // ===============================
 // TOGGLE REPORT FORM
 // ===============================
@@ -9,14 +10,13 @@ async function toggleReportForm() {
 
     if (form.style.display === "none" || form.style.display === "") {
         form.style.display = "block";
-        window.editingReportId = null; // Clear out old edit tracking IDs on fresh opens
+        window.editingReportId = null;
 
-        // Reset the form values
         document.getElementById("student_name").value = "";
         document.getElementById("content").value = "";
         document.getElementById("homework").value = "";
         document.getElementById("reportImage").value = "";
-        
+
         const currentUser = JSON.parse(localStorage.getItem("currentUser"));
         if (currentUser && document.getElementById("teacher_name")) {
             document.getElementById("teacher_name").value = currentUser.username;
@@ -37,7 +37,6 @@ window.saveReport = async function () {
         return;
     }
 
-    // Grab form metrics
     const teacher = document.getElementById("teacher_name").value;
     const student = document.getElementById("student_name").value.trim();
     const date = document.getElementById("date").value;
@@ -54,20 +53,20 @@ window.saveReport = async function () {
 
     let imageUrl = "";
 
-    // If editing, pull up current payload data first to retain the existing image if unchanged
     if (window.editingReportId) {
         const { data: currentReport } = await window.supabase
             .from("reports")
             .select("image_url")
             .eq("id", window.editingReportId)
             .single();
+
         if (currentReport) {
             imageUrl = currentReport.image_url;
         }
     }
 
-    // Handle File Storage Processing
     const imageFile = document.getElementById("reportImage").files[0];
+
     if (imageFile) {
         const fileExt = imageFile.name.split('.').pop();
         const fileName = `${Date.now()}.${fileExt}`;
@@ -89,7 +88,6 @@ window.saveReport = async function () {
         imageUrl = data.publicUrl;
     }
 
-    // Database payload execution matrix
     const payload = {
         teacher_name: teacher,
         student_name: student,
@@ -103,7 +101,6 @@ window.saveReport = async function () {
     };
 
     if (window.editingReportId) {
-        // UPDATE MODE
         const { error } = await window.supabase
             .from("reports")
             .update(payload)
@@ -114,8 +111,8 @@ window.saveReport = async function () {
             return;
         }
     } else {
-        // INSERT MODE
-        payload.status = "pending"; // Default setting
+        payload.status = "pending";
+
         const { error } = await window.supabase
             .from("reports")
             .insert([payload]);
@@ -127,19 +124,17 @@ window.saveReport = async function () {
     }
 
     alert("保存しました");
-    
-    // Clear out form views cleanly
+
     window.editingReportId = null;
     document.getElementById("reportForm").style.display = "none";
     document.getElementById("reportImage").value = "";
-    
+
     loadSavedReports();
 };
 
 // ===============================
 // LOAD SAVED REPORTS (MANAGEMENT VIEW)
 // ===============================
-
 window.loadSavedReports = async function () {
     const currentUser = JSON.parse(
         localStorage.getItem("currentUser") || "null"
@@ -177,21 +172,18 @@ window.loadSavedReports = async function () {
 
         let filteredReports = reports || [];
 
-        // Students and parents see reports addressed to them.
         if (role === "student" || role === "parent") {
             filteredReports = filteredReports.filter(report =>
                 (report.student_name || "").trim() === username
             );
         }
 
-        // Teachers see reports they wrote.
         if (role === "teacher") {
             filteredReports = filteredReports.filter(report =>
                 (report.teacher_name || "").trim() === username
             );
         }
 
-        // HeadMaster can see all reports.
         const pendingOnly = document.getElementById("pendingOnly")?.checked;
         const approvedOnly = document.getElementById("approvedOnly")?.checked;
         const search = document.getElementById("reportSearch")?.value || "";
@@ -260,7 +252,6 @@ window.loadSavedReports = async function () {
                 card.appendChild(img);
             }
 
-            // Editing and deleting are only for teachers and HeadMaster.
             if (role === "teacher" || role === "headmaster") {
                 const actions = document.createElement("div");
                 actions.className = "report-actions";
@@ -291,7 +282,6 @@ window.loadSavedReports = async function () {
         container.textContent = "レポートの読み込みに失敗しました: " + error.message;
     }
 };
-
 
 // ===============================
 // DELETE REPORT
@@ -345,12 +335,10 @@ window.editReport = async function (id) {
         showSection("report");
     }
 
-    // Reveal Form Container Block
     document.getElementById("reportForm").style.display = "block";
 
-    // Rehydrate input targets
     document.getElementById("teacher_name").value = data.teacher_name;
-    await loadUsers(); // Sync dynamic list drop selections up properly
+    await loadUsers();
 
     document.getElementById("student_name").value = data.student_name;
     document.getElementById("date").value = data.date;
@@ -360,18 +348,14 @@ window.editReport = async function (id) {
     document.getElementById("homeworkStatus").value = data.homework_status;
     document.getElementById("understanding").value = data.understanding;
 
-    // Save transaction state profile references globally
     window.editingReportId = id;
-    
-    // Smooth scroll layout up back into view
+
     document.getElementById("reportForm").scrollIntoView({ behavior: 'smooth' });
 };
 
 // ===============================
 // LOAD STUDENT PERFORMANCE PORTAL (STUDENT/PARENT VIEW)
 // ===============================
-
-
 let studentReportOffset = 0;
 const STUDENT_REPORT_PAGE_SIZE = 30;
 
@@ -404,11 +388,12 @@ window.loadStudentReports = async function (loadMore = false) {
         const { data, error } = await window.supabase
             .from("reports")
             .select(
-                "id, teacher_name, student_name, date, subject, content, homework, understanding, image_url, status"
+                "id, teacher_name, student_name, date, subject, content, homework, understanding, image_url, status, created_at"
             )
             .eq("student_name", currentUser.username.trim())
             .eq("status", "approved")
             .order("date", { ascending: false })
+            .order("created_at", { ascending: false })
             .range(start, end);
 
         if (error) throw error;
@@ -423,7 +408,6 @@ window.loadStudentReports = async function (loadMore = false) {
             return;
         }
 
-        // Escape report text before displaying it as HTML.
         const escapeHTML = value =>
             String(value ?? "").replace(/[&<>"']/g, char => ({
                 "&": "&amp;",
@@ -454,7 +438,6 @@ window.loadStudentReports = async function (loadMore = false) {
             </div>
         `).join("");
 
-        // Append this batch instead of rebuilding all previous cards.
         const oldButton = document.getElementById("loadMoreStudentReports");
         if (oldButton) oldButton.remove();
 
@@ -486,8 +469,6 @@ window.loadStudentReports = async function (loadMore = false) {
     }
 };
 
-
-
 // ===============================
 // APPROVE PENDING ENTRY RECORD
 // ===============================
@@ -514,7 +495,6 @@ window.approveReport = async function (id) {
         return;
     }
 
-    // Defend against missing DOM element references gracefully
     const modal = document.getElementById("approveModal");
     if (modal) {
         modal.style.display = "flex";
