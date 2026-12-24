@@ -35,11 +35,15 @@ function getLessonDate(date) {
 // ===============================
 async function toggleReportForm() {
     const form = document.getElementById("reportForm");
+
     await loadUsers();
 
     if (!form) return;
 
-    if (form.style.display === "none" || form.style.display === "") {
+    if (
+        form.style.display === "none" ||
+        form.style.display === ""
+    ) {
         form.style.display = "block";
         window.editingReportId = null;
 
@@ -49,10 +53,13 @@ async function toggleReportForm() {
         document.getElementById("reportImage").value = "";
 
         const currentUser = JSON.parse(
-            localStorage.getItem("currentUser")
+            localStorage.getItem("currentUser") || "null"
         );
 
-        if (currentUser && document.getElementById("teacher_name")) {
+        if (
+            currentUser &&
+            document.getElementById("teacher_name")
+        ) {
             document.getElementById("teacher_name").value =
                 currentUser.username;
         }
@@ -67,13 +74,15 @@ async function toggleReportForm() {
 // ===============================
 window.saveReport = async function () {
     const currentUser = JSON.parse(
-        localStorage.getItem("currentUser")
+        localStorage.getItem("currentUser") || "null"
     );
 
     if (
         !currentUser ||
-        (currentUser.role !== "teacher" &&
-         currentUser.role !== "headmaster")
+        (
+            currentUser.role !== "teacher" &&
+            currentUser.role !== "headmaster"
+        )
     ) {
         alert("権限がありません");
         return;
@@ -85,8 +94,10 @@ window.saveReport = async function () {
     const subject = document.getElementById("subject").value;
     const content = document.getElementById("content").value;
     const homework = document.getElementById("homework").value;
+
     const homeworkStatus =
         document.getElementById("homeworkStatus").value;
+
     const understanding =
         document.getElementById("understanding").value;
 
@@ -104,6 +115,7 @@ window.saveReport = async function () {
 
     let imageUrl = "";
 
+    // 既存画像を保持
     if (window.editingReportId) {
         const { data: currentReport, error: currentReportError } =
             await window.supabase
@@ -122,6 +134,7 @@ window.saveReport = async function () {
         }
     }
 
+    // 画像アップロード
     const imageFile =
         document.getElementById("reportImage").files[0];
 
@@ -147,7 +160,7 @@ window.saveReport = async function () {
         imageUrl = data.publicUrl;
     }
 
-    // lesson_date is the normalized date used for sorting.
+    // 保存データ
     const payload = {
         teacher_name: teacher,
         student_name: student,
@@ -161,6 +174,7 @@ window.saveReport = async function () {
         image_url: imageUrl
     };
 
+    // 更新
     if (window.editingReportId) {
         const { error } = await window.supabase
             .from("reports")
@@ -172,7 +186,9 @@ window.saveReport = async function () {
             alert("更新に失敗しました: " + error.message);
             return;
         }
+
     } else {
+        // 新規登録
         payload.status = "pending";
 
         const { error } = await window.supabase
@@ -193,7 +209,7 @@ window.saveReport = async function () {
     document.getElementById("reportForm").style.display = "none";
     document.getElementById("reportImage").value = "";
 
-    loadSavedReports();
+    window.loadSavedReports();
 };
 
 
@@ -206,7 +222,8 @@ window.loadSavedReports = async function () {
         localStorage.getItem("currentUser") || "null"
     );
 
-    const container = document.getElementById("savedReportList");
+    const container =
+        document.getElementById("savedReportList");
 
     if (!container) {
         console.error("Missing #savedReportList in HTML");
@@ -333,13 +350,17 @@ window.loadSavedReports = async function () {
                 card.appendChild(img);
             }
 
-            if (role === "teacher" || role === "headmaster") {
+            if (
+                role === "teacher" ||
+                role === "headmaster"
+            ) {
                 const actions = document.createElement("div");
                 actions.className = "report-actions";
 
-                if (role === "headmaster" &&
-                    report.status !== "approved") {
-
+                if (
+                    role === "headmaster" &&
+                    report.status !== "approved"
+                ) {
                     const approve = document.createElement("button");
 
                     approve.textContent = "✅ Approve";
@@ -382,19 +403,23 @@ window.loadSavedReports = async function () {
 // ===============================
 window.deleteReport = async function (id) {
     const currentUser = JSON.parse(
-        localStorage.getItem("currentUser")
+        localStorage.getItem("currentUser") || "null"
     );
 
     if (
         !currentUser ||
-        (currentUser.role !== "teacher" &&
-         currentUser.role !== "headmaster")
+        (
+            currentUser.role !== "teacher" &&
+            currentUser.role !== "headmaster"
+        )
     ) {
         alert("権限がありません");
         return;
     }
 
-    if (!confirm("本当にこのレポートを削除しますか？")) return;
+    if (!confirm("本当にこのレポートを削除しますか？")) {
+        return;
+    }
 
     const { error } = await window.supabase
         .from("reports")
@@ -406,7 +431,7 @@ window.deleteReport = async function (id) {
         return;
     }
 
-    loadSavedReports();
+    window.loadSavedReports();
 };
 
 
@@ -415,13 +440,15 @@ window.deleteReport = async function (id) {
 // ===============================
 window.editReport = async function (id) {
     const currentUser = JSON.parse(
-        localStorage.getItem("currentUser")
+        localStorage.getItem("currentUser") || "null"
     );
 
     if (
         !currentUser ||
-        (currentUser.role !== "teacher" &&
-         currentUser.role !== "headmaster")
+        (
+            currentUser.role !== "teacher" &&
+            currentUser.role !== "headmaster"
+        )
     ) {
         alert("権限がありません");
         return;
@@ -518,7 +545,10 @@ window.loadStudentReports = async function (loadMore = false) {
     if (button) button.disabled = true;
 
     try {
-        // Get approved reports sorted by actual lesson date.
+        const start = studentReportOffset;
+        const end = start + STUDENT_REPORT_PAGE_SIZE - 1;
+
+        // Supabaseから授業日の新しい順に30件取得
         const { data, error } = await window.supabase
             .from("reports")
             .select(
@@ -526,31 +556,28 @@ window.loadStudentReports = async function (loadMore = false) {
             )
             .eq("student_name", currentUser.username.trim())
             .eq("status", "approved")
-            .order("lesson_date", { ascending: false })
-            .order("created_at", { ascending: false });
+            .order("lesson_date", {
+                ascending: false,
+                nullsFirst: false
+            })
+            .order("created_at", {
+                ascending: false
+            })
+            .range(start, end);
 
         if (error) throw error;
 
-        const sortedReports = data || [];
+        const reports = data || [];
 
         if (!loadMore) {
             container.innerHTML = "";
         }
 
-        if (sortedReports.length === 0) {
+        if (reports.length === 0 && !loadMore) {
             container.textContent =
                 "承認されたレポートはありません。";
-
-            if (button) button.remove();
-
             return;
         }
-
-        // Get the next 30 reports.
-        const pageReports = sortedReports.slice(
-            studentReportOffset,
-            studentReportOffset + STUDENT_REPORT_PAGE_SIZE
-        );
 
         const escapeHTML = value =>
             String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -561,7 +588,7 @@ window.loadStudentReports = async function (loadMore = false) {
                 "'": "&#39;"
             })[char]);
 
-        const cards = pageReports.map(report => `
+        const cards = reports.map(report => `
             <div class="saved-report-card">
                 <h3>${escapeHTML(report.subject)}</h3>
 
@@ -610,10 +637,10 @@ window.loadStudentReports = async function (loadMore = false) {
 
         container.insertAdjacentHTML("beforeend", cards);
 
-        studentReportOffset += pageReports.length;
+        studentReportOffset += reports.length;
 
-        // Show more button if there are remaining reports.
-        if (studentReportOffset < sortedReports.length) {
+        // 30件取得できた場合、次のページを読み込めるようにする
+        if (reports.length === STUDENT_REPORT_PAGE_SIZE) {
             const moreButton =
                 document.createElement("button");
 
@@ -648,6 +675,14 @@ window.loadStudentReports = async function (loadMore = false) {
             window.loadStudentReports(false);
 
         container.appendChild(retryButton);
+
+    } finally {
+        const currentButton =
+            document.getElementById("loadMoreStudentReports");
+
+        if (currentButton) {
+            currentButton.disabled = false;
+        }
     }
 };
 
@@ -657,10 +692,13 @@ window.loadStudentReports = async function (loadMore = false) {
 // ===============================
 window.approveReport = async function (id) {
     const currentUser = JSON.parse(
-        localStorage.getItem("currentUser")
+        localStorage.getItem("currentUser") || "null"
     );
 
-    if (!currentUser || currentUser.role !== "headmaster") {
+    if (
+        !currentUser ||
+        currentUser.role !== "headmaster"
+    ) {
         alert("権限がありません");
         return;
     }
@@ -688,5 +726,5 @@ window.approveReport = async function (id) {
         alert("レポートを承認しました！");
     }
 
-    loadSavedReports();
+    window.loadSavedReports();
 };
